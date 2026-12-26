@@ -22,6 +22,7 @@ hasProcessingProvider=yes
 changelog=
     1.1.2 - Reliability fixes
     - Fix Load County Ortho Mosaic, which never found its files on S3
+    - Use Phase 2 or 1 for counties that the selected phase does not cover
     - Report exactly which Python dependency is missing or broken
     - Failed tools are now reported as failed instead of successful
     - Load downloaded layers on the main thread

@@ -11,7 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **County mosaic URLs** — `county_mosaic_url()` now matches the case-sensitive S3
   keys. Every MrSID URL was wrong (`Franklin` instead of `FRANKLIN`), as were the
   TPKX URLs for McCracken and McCreary.
-- **AboveQGIS 1.1.2** — missing or broken dependencies are reported by name and fail
+- **AboveQGIS 1.1.2** — Search, Download and Hillshade use Phase 2 or 1 for counties
+  the selected phase does not cover (97 of 120 for Phase 3 DEM and LiDAR), and the
+  TPKX option does the same where a package exists; missing or broken dependencies are reported by name and fail
   the tool instead of ending as a success; layers are loaded on the main thread;
   Load County Ortho Mosaic finds its files and reports a missing MrSID driver.
 

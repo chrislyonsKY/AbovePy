@@ -17,6 +17,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QVariant
 
+from ..coverage import resolve_product
 from ..deps import require_abovepy
 
 
@@ -76,6 +77,8 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
             "Find KyFromAbove tiles by county name or map extent.\n\n"
             "Select a county from the dropdown OR draw/enter an extent. "
             "County takes priority if both are provided.\n\n"
+            "If the selected phase does not cover the county, the next older "
+            "phase is used and a warning is shown.\n\n"
             "Output is a vector layer with tile footprints and download URLs."
         )
 
@@ -166,6 +169,7 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
 
         if county_idx > 0:
             county = COUNTIES[county_idx]
+            product = resolve_product(abovepy, county, product, feedback)
             feedback.pushInfo(f"Searching {county} County for {product}...")
         else:
             extent = self.parameterAsExtent(

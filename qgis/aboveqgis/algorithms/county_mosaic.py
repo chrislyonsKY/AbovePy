@@ -24,6 +24,34 @@ def _mrsid_url(url, county):
     return f"{folder}/" + filename.replace(f"_{county.title()}_", f"_{county.upper()}_")
 
 
+def _find_tpkx(phase3_url, county, feedback):
+    """Return the newest TPKX that exists on S3 for a county.
+
+    Some counties have no Phase 3 package. Raises QgsProcessingException if
+    there is none for any phase, or if S3 cannot be reached.
+    """
+    import httpx
+
+    for phase in (3, 2, 1):
+        url = phase3_url.replace("_Phase3_", f"_Phase{phase}_")
+        try:
+            response = httpx.head(url, timeout=30)
+        except httpx.HTTPError as e:
+            raise QgsProcessingException(f"Could not check {url}: {e}") from e
+        if response.status_code == 200:
+            if phase != 3:
+                feedback.pushWarning(
+                    f"No Phase 3 TPKX exists for {county} County. Using Phase {phase} instead."
+                )
+            return url
+        if response.status_code not in (403, 404):
+            raise QgsProcessingException(f"Could not check {url}: HTTP {response.status_code}")
+
+    raise QgsProcessingException(
+        f"KyFromAbove has not published a TPKX for {county} County. Use the MrSID format instead."
+    )
+
+
 class LoadCountyMosaicAlgorithm(QgsProcessingAlgorithm):
     COUNTY = "COUNTY"
     FORMAT = "FORMAT"
@@ -97,7 +125,7 @@ class LoadCountyMosaicAlgorithm(QgsProcessingAlgorithm):
         fmt = self.FORMAT_KEYS[self.parameterAsEnum(parameters, self.FORMAT, context)]
 
         if fmt == "tpkx":
-            url = county_mosaic_url(county, fmt=fmt)
+            url = _find_tpkx(county_mosaic_url(county, fmt=fmt), county, feedback)
             feedback.pushInfo(
                 f"TPKX URL generated. Download manually or open in ArcGIS Pro:\n{url}"
             )

@@ -12,6 +12,7 @@ from qgis.core import (
     QgsProcessingOutputString,
 )
 
+from ..coverage import resolve_product
 from ..deps import require_abovepy
 from ..layers import load_raster_on_completion
 from .search import COUNTIES, PRODUCTS
@@ -43,6 +44,8 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
             "Search and download KyFromAbove tiles to a local directory.\n\n"
             "Select a county or draw an extent, pick a product, and choose "
             "an output folder. Downloads use concurrent transfers for speed.\n\n"
+            "If the selected phase does not cover the county, the next older "
+            "phase is used and a warning is shown.\n\n"
             "Tip: Use the Search tool first to check tile count and "
             "estimated size before downloading."
         )
@@ -169,6 +172,7 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
 
         if county_idx > 0:
             county = COUNTIES[county_idx]
+            product = resolve_product(abovepy, county, product, feedback)
             feedback.pushInfo(f"Searching {county} County for {product}...")
         else:
             extent = self.parameterAsExtent(

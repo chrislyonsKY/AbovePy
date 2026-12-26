@@ -10,6 +10,7 @@ from qgis.core import (
     QgsProcessingOutputString,
 )
 
+from ..coverage import resolve_product
 from ..deps import require_abovepy
 from .search import COUNTIES
 
@@ -42,7 +43,8 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
             "The URL can be used with QGIS XYZ Tiles, MapLibre, or Leaflet. "
             "No data download required — hillshade is computed on-the-fly "
             "by the TiTiler-pgSTAC server.\n\n"
-            "Select a county or extent and DEM product to get started."
+            "Select a county or extent and DEM product to get started. If the "
+            "selected phase does not cover the county, the next older phase is used."
         )
 
     def createInstance(self):  # noqa: N802
@@ -115,7 +117,7 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
         self.addOutput(QgsProcessingOutputString(self.TILE_URL, "Tile URL"))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
-        require_abovepy()
+        abovepy = require_abovepy()
         from abovepy.titiler import hillshade_tile_url
         from abovepy.utils.bbox import get_county_bbox
 
@@ -128,6 +130,7 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
         bbox = None
         if county_idx > 0:
             county = COUNTIES[county_idx]
+            product = resolve_product(abovepy, county, product, feedback)
             bbox = get_county_bbox(county)
             feedback.pushInfo(f"Using {county} County extent")
         else:
