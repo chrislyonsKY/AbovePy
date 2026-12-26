@@ -6,8 +6,8 @@ the QGIS Processing toolbox. No credentials required.
 
 Requirements
 ------------
-- QGIS >= 3.22 (compatible through QGIS 4)
-- abovepy >= 2.1.1 (installed automatically on first run)
+- QGIS >= 3.22 (compatible through QGIS 4), with Python >= 3.11
+- abovepy >= 2.1.2 (installed automatically on first run)
 
 Installation
 ------------
@@ -20,7 +20,7 @@ Installation
 
    If automatic install fails (e.g., permissions), open the
    OSGeo4W Shell and run:
-     pip install abovepy
+     python -m pip install "abovepy>=2.1.2"
 
 Processing Tools
 ----------------

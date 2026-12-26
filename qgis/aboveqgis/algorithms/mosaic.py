@@ -2,11 +2,14 @@
 
 from qgis.core import (
     QgsProcessingAlgorithm,
+    QgsProcessingException,
     QgsProcessingParameterEnum,
     QgsProcessingParameterFile,
     QgsProcessingParameterFileDestination,
     QgsProcessingOutputString,
 )
+
+from ..deps import require_abovepy
 
 
 class MosaicTilesAlgorithm(QgsProcessingAlgorithm):
@@ -81,22 +84,14 @@ class MosaicTilesAlgorithm(QgsProcessingAlgorithm):
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
         from pathlib import Path
 
-        try:
-            import abovepy
-        except ImportError:
-            feedback.reportError(
-                "abovepy is not installed. Run: pip install abovepy\n"
-                "in your QGIS Python environment."
-            )
-            return {}
+        abovepy = require_abovepy()
 
         input_dir = Path(self.parameterAsFile(parameters, self.INPUT_DIR, context))
         fmt_idx = self.parameterAsEnum(parameters, self.OUTPUT_FORMAT, context)
         output_file = self.parameterAsFileOutput(parameters, self.OUTPUT_FILE, context)
 
         if not input_dir.is_dir():
-            feedback.reportError(f"Input directory does not exist: {input_dir}")
-            return {}
+            raise QgsProcessingException(f"Input directory does not exist: {input_dir}")
 
         # Ensure output has correct extension
         ext = self.EXTENSIONS[fmt_idx]
@@ -109,8 +104,7 @@ class MosaicTilesAlgorithm(QgsProcessingAlgorithm):
         # Find .tif files in the directory (including subdirectories)
         tif_files = sorted(input_dir.rglob("*.tif"))
         if not tif_files:
-            feedback.reportError(f"No .tif files found in {input_dir}")
-            return {self.RESULT_MSG: "No input files found."}
+            raise QgsProcessingException(f"No .tif files found in {input_dir}")
 
         feedback.pushInfo(f"Found {len(tif_files)} tile(s). Building mosaic...")
         feedback.setProgress(30)
@@ -121,8 +115,7 @@ class MosaicTilesAlgorithm(QgsProcessingAlgorithm):
         try:
             result = abovepy.mosaic(tif_files, output=output_file)
         except Exception as e:
-            feedback.reportError(f"Mosaic failed: {e}")
-            return {}
+            raise QgsProcessingException(f"Mosaic failed: {e}") from e
 
         feedback.setProgress(100)
         msg = f"Mosaic written to {result}"

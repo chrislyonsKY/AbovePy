@@ -73,6 +73,19 @@ class TestLiveSTACConnection:
 
 
 # ---------------------------------------------------------------------------
+# County mosaics
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("county", ["Adair", "McCreary"])
+def test_county_mosaic_mrsid_exists(county):
+    """MrSID URLs must match the case-sensitive S3 keys (2023 counties)."""
+    import httpx
+
+    assert httpx.head(abovepy.county_mosaic_url(county), timeout=30).status_code == 200
+
+
+# ---------------------------------------------------------------------------
 # Product Coverage — search each of the 9 products
 # ---------------------------------------------------------------------------
 

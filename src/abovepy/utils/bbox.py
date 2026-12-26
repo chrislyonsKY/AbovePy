@@ -138,6 +138,40 @@ KY_COUNTIES: dict[str, tuple[float, float, float, float]] = {
 # fmt: on
 
 
+def canonical_county_name(county: str) -> str:
+    """Resolve user input to the official spelling of a Kentucky county.
+
+    Parameters
+    ----------
+    county : str
+        County name (case-insensitive, or an unambiguous part of one).
+
+    Returns
+    -------
+    str
+        Name as listed by :func:`list_counties` (e.g., "McCracken").
+
+    Raises
+    ------
+    ValueError
+        If county name is not recognized.
+    """
+    # Normalize: title case, strip whitespace
+    normalized = county.strip().title()
+    if normalized in KY_COUNTIES:
+        return normalized
+
+    # Try fuzzy match — check if input is a substring. This also resolves
+    # names that title() mangles, such as "Mccracken".
+    matches = [c for c in KY_COUNTIES if normalized.lower() in c.lower()]
+    if len(matches) == 1:
+        return matches[0]
+
+    from abovepy._exceptions import CountyError
+
+    raise CountyError(f"Unknown county '{county}'. Use list_counties() to see valid names.")
+
+
 def get_county_bbox(county: str) -> tuple[float, float, float, float]:
     """Get the bounding box for a Kentucky county.
 
@@ -156,17 +190,7 @@ def get_county_bbox(county: str) -> tuple[float, float, float, float]:
     ValueError
         If county name is not recognized.
     """
-    # Normalize: title case, strip whitespace
-    normalized = county.strip().title()
-    if normalized not in KY_COUNTIES:
-        # Try fuzzy match — check if input is a substring
-        matches = [c for c in KY_COUNTIES if normalized.lower() in c.lower()]
-        if len(matches) == 1:
-            return KY_COUNTIES[matches[0]]
-        from abovepy._exceptions import CountyError
-
-        raise CountyError(f"Unknown county '{county}'. Use list_counties() to see valid names.")
-    return KY_COUNTIES[normalized]
+    return KY_COUNTIES[canonical_county_name(county)]
 
 
 def list_counties() -> list[str]:

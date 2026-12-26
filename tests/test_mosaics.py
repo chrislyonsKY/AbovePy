@@ -10,7 +10,7 @@ class TestCountyMosaicUrl:
         url = county_mosaic_url("Franklin")
         assert url.startswith("https://kyfromabove.s3.us-west-2.amazonaws.com/")
         assert "MrSIDs" in url
-        assert "Franklin" in url
+        assert "FRANKLIN" in url
         assert url.endswith(".sid")
 
     def test_tpkx_url_structure(self):
@@ -43,11 +43,16 @@ class TestCountyMosaicUrl:
 
     def test_mrsid_filename_format(self):
         url = county_mosaic_url("Shelby")
-        assert "KY_KYAPED_Shelby_2023_3IN.sid" in url
+        assert "KY_KYAPED_SHELBY_2023_3IN.sid" in url
 
     def test_tpkx_filename_format(self):
         url = county_mosaic_url("Shelby", fmt="tpkx")
         assert "Shelby_KyFromAbove_Phase3_3IN.tpkx" in url
+
+    @pytest.mark.parametrize("county", ["McCracken", "McCreary", "McLean"])
+    def test_mixed_case_counties_match_s3_keys(self, county):
+        assert f"KY_KYAPED_{county.upper()}_2024_3IN.sid" in county_mosaic_url(county, year="2024")
+        assert f"/{county}_KyFromAbove_Phase3_3IN.tpkx" in county_mosaic_url(county, fmt="tpkx")
 
 
 class TestListCountyMosaics:

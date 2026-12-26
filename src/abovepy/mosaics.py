@@ -17,7 +17,7 @@ from abovepy._constants import (
     S3_COUNTY_MOSAIC_MRSID,
     S3_COUNTY_MOSAIC_TPKX,
 )
-from abovepy.utils.bbox import list_counties
+from abovepy.utils.bbox import canonical_county_name, list_counties
 
 logger = logging.getLogger(__name__)
 
@@ -65,18 +65,13 @@ def county_mosaic_url(
     Examples
     --------
     >>> county_mosaic_url("Franklin")
-    'https://kyfromabove.s3.us-west-2.amazonaws.com/imagery/orthos/Phase3/County-Mosaics/MrSIDs/KY_KYAPED_Franklin_2023_3IN.sid'
+    'https://kyfromabove.s3.us-west-2.amazonaws.com/imagery/orthos/Phase3/County-Mosaics/MrSIDs/KY_KYAPED_FRANKLIN_2023_3IN.sid'
 
     >>> county_mosaic_url("Franklin", fmt="tpkx")
     'https://kyfromabove.s3.us-west-2.amazonaws.com/imagery/orthos/Phase3/County-Mosaics/Tile-Packages-tpkx/Franklin_KyFromAbove_Phase3_3IN.tpkx'
     """
-    from abovepy.utils.bbox import get_county_bbox
-
-    # Validate county name (raises CountyError if invalid)
-    get_county_bbox(county)
-
-    # Normalize county name to title case
-    normalized = county.strip().title()
+    # Raises CountyError if invalid
+    name = canonical_county_name(county)
 
     fmt = fmt.lower()
     if fmt not in MOSAIC_FORMATS:
@@ -84,10 +79,11 @@ def county_mosaic_url(
 
     if fmt == "mrsid":
         yr = year or _DEFAULT_MRSID_YEAR
-        filename = f"KY_KYAPED_{normalized}_{yr}_3IN.sid"
+        # S3 keys are case-sensitive; MrSID names use upper case, TPKX names do not
+        filename = f"KY_KYAPED_{name.upper()}_{yr}_3IN.sid"
         return f"{S3_BASE_URL}/{S3_COUNTY_MOSAIC_MRSID}{filename}"
     else:
-        filename = f"{normalized}_KyFromAbove_Phase3_3IN.tpkx"
+        filename = f"{name}_KyFromAbove_Phase3_3IN.tpkx"
         return f"{S3_BASE_URL}/{S3_COUNTY_MOSAIC_TPKX}{filename}"
 
 

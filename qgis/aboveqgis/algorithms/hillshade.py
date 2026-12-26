@@ -3,12 +3,15 @@
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsProcessingAlgorithm,
+    QgsProcessingException,
     QgsProcessingParameterEnum,
     QgsProcessingParameterExtent,
     QgsProcessingParameterNumber,
     QgsProcessingOutputString,
 )
 
+from ..coverage import resolve_product
+from ..deps import require_abovepy
 from .search import COUNTIES
 
 DEM_PRODUCTS = ["dem_phase3", "dem_phase2", "dem_phase1"]
@@ -40,7 +43,8 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
             "The URL can be used with QGIS XYZ Tiles, MapLibre, or Leaflet. "
             "No data download required — hillshade is computed on-the-fly "
             "by the TiTiler-pgSTAC server.\n\n"
-            "Select a county or extent and DEM product to get started."
+            "Select a county or extent and DEM product to get started. If the "
+            "selected phase does not cover the county, the next older phase is used."
         )
 
     def createInstance(self):  # noqa: N802
@@ -113,15 +117,9 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
         self.addOutput(QgsProcessingOutputString(self.TILE_URL, "Tile URL"))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
-        try:
-            from abovepy.titiler import hillshade_tile_url
-            from abovepy.utils.bbox import get_county_bbox
-        except ImportError:
-            feedback.reportError(
-                "abovepy is not installed. Run: pip install abovepy\n"
-                "in your QGIS Python environment."
-            )
-            return {}
+        abovepy = require_abovepy()
+        from abovepy.titiler import hillshade_tile_url
+        from abovepy.utils.bbox import get_county_bbox
 
         county_idx = self.parameterAsEnum(parameters, self.COUNTY, context)
         product = DEM_PRODUCTS[self.parameterAsEnum(parameters, self.PRODUCT, context)]
@@ -132,19 +130,18 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
         bbox = None
         if county_idx > 0:
             county = COUNTIES[county_idx]
+            product = resolve_product(abovepy, county, product, feedback)
             bbox = get_county_bbox(county)
             feedback.pushInfo(f"Using {county} County extent")
         else:
-            try:
-                extent = self.parameterAsExtent(
-                    parameters, self.EXTENT, context,
-                    crs=QgsCoordinateReferenceSystem("EPSG:4326"),
-                )
-                if extent is not None and not extent.isNull() and not extent.isEmpty():
-                    bbox = (extent.xMinimum(), extent.yMinimum(),
-                            extent.xMaximum(), extent.yMaximum())
-            except Exception:
-                pass
+            extent = self.parameterAsExtent(
+                parameters, self.EXTENT, context,
+                crs=QgsCoordinateReferenceSystem("EPSG:4326"),
+            )
+            # No county and no extent is valid: the URL then covers the state
+            if not extent.isNull() and not extent.isEmpty():
+                bbox = (extent.xMinimum(), extent.yMinimum(),
+                        extent.xMaximum(), extent.yMaximum())
 
         try:
             url = hillshade_tile_url(
@@ -154,8 +151,7 @@ class HillshadeTileURLAlgorithm(QgsProcessingAlgorithm):
                 altitude=altitude,
             )
         except Exception as e:
-            feedback.reportError(f"Failed to generate URL: {e}")
-            return {}
+            raise QgsProcessingException(f"Failed to generate URL: {e}") from e
 
         feedback.pushInfo(f"Hillshade TileJSON URL:\n{url}")
         feedback.pushInfo(
