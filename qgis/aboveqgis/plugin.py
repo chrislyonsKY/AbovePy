@@ -1,6 +1,7 @@
 """AboveQGIS plugin — Plugins menu + Processing provider."""
 
 import glob
+import importlib
 import os
 import subprocess
 import sys
@@ -8,10 +9,8 @@ import sys
 from qgis.core import QgsApplication
 from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox
 
+from .deps import INSTALL_COMMAND, MIN_VERSION, REQUIRED_PACKAGE, find_problems
 from .provider import AboveQGISProvider
-
-REQUIRED_PACKAGE = "abovepy"
-MIN_VERSION = "2.1.1"
 
 
 def _find_python():
@@ -46,23 +45,6 @@ def _find_python():
     return sys.executable
 
 
-def _check_abovepy():
-    """Return True if abovepy is importable and meets minimum version."""
-    try:
-        from abovepy._version import __version__
-        from packaging.version import Version
-        return Version(__version__) >= Version(MIN_VERSION)
-    except ImportError:
-        return False
-    except Exception:
-        # packaging not available — at least check import works
-        try:
-            import abovepy  # noqa: F401
-            return True
-        except ImportError:
-            return False
-
-
 def _install_abovepy(iface):
     """Prompt the user to install abovepy, then install via pip."""
     python_exe = _find_python()
@@ -84,6 +66,7 @@ def _install_abovepy(iface):
             [python_exe, "-m", "pip", "install", f"{REQUIRED_PACKAGE}>={MIN_VERSION}"],
             timeout=300,
         )
+        importlib.invalidate_caches()  # let this session see the new packages
         QMessageBox.information(
             iface.mainWindow(),
             "AboveQGIS",
@@ -98,7 +81,7 @@ def _install_abovepy(iface):
             f"Failed to install abovepy:\n\n{e}\n\n"
             f"Python tried: {python_exe}\n\n"
             "Try manually from the OSGeo4W Shell:\n"
-            f"  pip install {REQUIRED_PACKAGE}>={MIN_VERSION}",
+            f"  {INSTALL_COMMAND}",
         )
         return False
 
@@ -118,13 +101,14 @@ class AboveQGISPlugin:
 
     def initGui(self):  # noqa: N802 — QGIS convention
         # Check dependency before registering anything
-        if not _check_abovepy():
+        if find_problems():
             _install_abovepy(self.iface)
-            if not _check_abovepy():
+            problems = find_problems()
+            if problems:
                 self.iface.messageBar().pushWarning(
                     "AboveQGIS",
-                    "abovepy is not installed — plugin tools will not work. "
-                    "Restart QGIS after installing.",
+                    "Plugin tools will not work until this is resolved and QGIS is "
+                    "restarted: " + "; ".join(problems),
                 )
 
         self.initProcessing()
@@ -151,7 +135,7 @@ class AboveQGISPlugin:
     def _make_runner(self, algorithm_id):
         """Return a callback that opens the Processing dialog for an algorithm."""
         def run():
-            if not _check_abovepy():
+            if find_problems():
                 _install_abovepy(self.iface)
                 return
             import processing

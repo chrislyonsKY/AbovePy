@@ -8,6 +8,7 @@ from qgis.core import (
     QgsGeometry,
     QgsProcessing,
     QgsProcessingAlgorithm,
+    QgsProcessingException,
     QgsProcessingParameterEnum,
     QgsProcessingParameterExtent,
     QgsProcessingParameterFeatureSink,
@@ -15,6 +16,8 @@ from qgis.core import (
     QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QVariant
+
+from ..deps import require_abovepy
 
 
 # Kentucky counties (sorted) for the dropdown — index 0 is "use extent"
@@ -151,14 +154,7 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(output_param)
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
-        try:
-            import abovepy
-        except ImportError:
-            feedback.reportError(
-                "abovepy is not installed. Run: pip install abovepy\n"
-                "in your QGIS Python environment."
-            )
-            return {}
+        abovepy = require_abovepy()
 
         county_idx = self.parameterAsEnum(parameters, self.COUNTY, context)
         product = PRODUCTS[self.parameterAsEnum(parameters, self.PRODUCT, context)]
@@ -172,25 +168,17 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
             county = COUNTIES[county_idx]
             feedback.pushInfo(f"Searching {county} County for {product}...")
         else:
-            try:
-                extent = self.parameterAsExtent(
-                    parameters, self.EXTENT, context,
-                    crs=QgsCoordinateReferenceSystem("EPSG:4326"),
-                )
-                if extent is not None and not extent.isNull() and not extent.isEmpty():
-                    bbox = (extent.xMinimum(), extent.yMinimum(),
-                            extent.xMaximum(), extent.yMaximum())
-                    feedback.pushInfo(f"Searching bbox {bbox} for {product}...")
-                else:
-                    feedback.reportError(
-                        "Select a county from the dropdown, or provide a map extent."
-                    )
-                    return {}
-            except Exception:
-                feedback.reportError(
+            extent = self.parameterAsExtent(
+                parameters, self.EXTENT, context,
+                crs=QgsCoordinateReferenceSystem("EPSG:4326"),
+            )
+            if extent.isNull() or extent.isEmpty():
+                raise QgsProcessingException(
                     "Select a county from the dropdown, or provide a map extent."
                 )
-                return {}
+            bbox = (extent.xMinimum(), extent.yMinimum(),
+                    extent.xMaximum(), extent.yMaximum())
+            feedback.pushInfo(f"Searching bbox {bbox} for {product}...")
 
         # Run search
         try:
@@ -201,8 +189,7 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
                 max_items=max_items,
             )
         except Exception as e:
-            feedback.reportError(f"Search failed: {e}")
-            return {}
+            raise QgsProcessingException(f"Search failed: {e}") from e
 
         est = result.estimate_size()
         feedback.pushInfo(f"Found {result.count} tile(s), ~{est['total_mb']} MB")
@@ -226,8 +213,7 @@ class SearchTilesAlgorithm(QgsProcessingAlgorithm):
         )
 
         if sink is None:
-            feedback.reportError("Could not create output layer.")
-            return {}
+            raise QgsProcessingException("Could not create output layer.")
 
         gdf = result.tiles
         total = len(gdf)

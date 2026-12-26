@@ -3,6 +3,7 @@
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsProcessingAlgorithm,
+    QgsProcessingException,
     QgsProcessingParameterBoolean,
     QgsProcessingParameterEnum,
     QgsProcessingParameterExtent,
@@ -11,6 +12,8 @@ from qgis.core import (
     QgsProcessingOutputString,
 )
 
+from ..deps import require_abovepy
+from ..layers import load_raster_on_completion
 from .search import COUNTIES, PRODUCTS
 
 
@@ -149,14 +152,7 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
         self.addOutput(QgsProcessingOutputString(self.RESULT_MSG, "Result"))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
-        try:
-            import abovepy
-        except ImportError:
-            feedback.reportError(
-                "abovepy is not installed. Run: pip install abovepy\n"
-                "in your QGIS Python environment."
-            )
-            return {}
+        abovepy = require_abovepy()
 
         county_idx = self.parameterAsEnum(parameters, self.COUNTY, context)
         product = PRODUCTS[self.parameterAsEnum(parameters, self.PRODUCT, context)]
@@ -165,8 +161,7 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
         workers = self.parameterAsInt(parameters, self.WORKERS, context)
 
         if not output_dir:
-            feedback.reportError("Please select an output directory.")
-            return {}
+            raise QgsProcessingException("Please select an output directory.")
 
         # Resolve search area
         county = None
@@ -176,24 +171,16 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
             county = COUNTIES[county_idx]
             feedback.pushInfo(f"Searching {county} County for {product}...")
         else:
-            try:
-                extent = self.parameterAsExtent(
-                    parameters, self.EXTENT, context,
-                    crs=QgsCoordinateReferenceSystem("EPSG:4326"),
-                )
-                if extent is not None and not extent.isNull() and not extent.isEmpty():
-                    bbox = (extent.xMinimum(), extent.yMinimum(),
-                            extent.xMaximum(), extent.yMaximum())
-                else:
-                    feedback.reportError(
-                        "Select a county from the dropdown, or provide a map extent."
-                    )
-                    return {}
-            except Exception:
-                feedback.reportError(
+            extent = self.parameterAsExtent(
+                parameters, self.EXTENT, context,
+                crs=QgsCoordinateReferenceSystem("EPSG:4326"),
+            )
+            if extent.isNull() or extent.isEmpty():
+                raise QgsProcessingException(
                     "Select a county from the dropdown, or provide a map extent."
                 )
-                return {}
+            bbox = (extent.xMinimum(), extent.yMinimum(),
+                    extent.xMaximum(), extent.yMaximum())
 
         if feedback.isCanceled():
             return {}
@@ -205,8 +192,7 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
                 county=county, bbox=bbox, product=product, max_items=max_items,
             )
         except Exception as e:
-            feedback.reportError(f"Search failed: {e}")
-            return {}
+            raise QgsProcessingException(f"Search failed: {e}") from e
 
         if result.empty:
             msg = "No tiles found."
@@ -229,8 +215,19 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
                 max_workers=workers,
             )
         except Exception as e:
-            feedback.reportError(f"Download failed: {e}")
-            return {}
+            raise QgsProcessingException(f"Download failed: {e}") from e
+
+        # abovepy logs failed tiles instead of raising, so compare the counts
+        if not paths:
+            raise QgsProcessingException(
+                f"None of the {est['tile_count']} tile(s) could be downloaded. "
+                "Check the network connection and try again."
+            )
+        if len(paths) < est["tile_count"]:
+            feedback.pushWarning(
+                f"{est['tile_count'] - len(paths)} of {est['tile_count']} tile(s) "
+                "could not be downloaded. Run the tool again to retry them."
+            )
 
         feedback.setProgress(90)
 
@@ -239,32 +236,13 @@ class DownloadTilesAlgorithm(QgsProcessingAlgorithm):
         apply_hillshade = self.parameterAsBool(parameters, "APPLY_HILLSHADE", context)
         is_dem = "dem" in product
 
-        if load_layers and paths:
-            from qgis.core import QgsProject, QgsRasterLayer
-
-            loaded = 0
-            for path in paths:
-                path_str = str(path)
-                if not path_str.lower().endswith((".tif", ".tiff")):
-                    continue
-                layer_name = path.stem if hasattr(path, "stem") else path_str.rsplit("/", 1)[-1]
-                layer = QgsRasterLayer(path_str, layer_name)
-                if not layer.isValid():
-                    feedback.pushWarning(f"Could not load: {path_str}")
-                    continue
-
-                # Apply hillshade symbology for DEM products
-                if apply_hillshade and is_dem:
-                    renderer = layer.renderer()
-                    if renderer is not None:
-                        from qgis.core import QgsHillshadeRenderer
-                        hs = QgsHillshadeRenderer(layer.dataProvider(), 1, 315.0, 45.0)
-                        layer.setRenderer(hs)
-
-                QgsProject.instance().addMapLayer(layer)
-                loaded += 1
-
-            feedback.pushInfo(f"Loaded {loaded} layer(s) into project")
+        if load_layers:
+            rasters = [p for p in paths if p.suffix.lower() in (".tif", ".tiff")]
+            for path in rasters:
+                load_raster_on_completion(
+                    context, str(path), path.stem, hillshade=apply_hillshade and is_dem
+                )
+            feedback.pushInfo(f"{len(rasters)} layer(s) will be added to the project")
 
         feedback.setProgress(100)
         msg = f"Downloaded {len(paths)} file(s) to {output_dir}"

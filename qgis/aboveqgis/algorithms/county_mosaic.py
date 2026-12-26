@@ -1,12 +1,27 @@
 """Load County Mosaic — stream a pre-built county ortho directly from S3."""
 
+from osgeo import gdal
 from qgis.core import (
     QgsProcessingAlgorithm,
+    QgsProcessingException,
     QgsProcessingParameterEnum,
     QgsProcessingOutputString,
+    QgsRasterLayer,
 )
 
+from ..deps import require_abovepy
+from ..layers import load_raster_on_completion
 from .search import COUNTIES
+
+
+def _mrsid_url(url, county):
+    """Uppercase the county in a MrSID URL, as the (case-sensitive) S3 keys do.
+
+    abovepy <= 2.1.3 builds these names in title case. Correcting them here
+    means users do not need to upgrade abovepy; it is a no-op for newer ones.
+    """
+    folder, _, filename = url.rpartition("/")
+    return f"{folder}/" + filename.replace(f"_{county.title()}_", f"_{county.upper()}_")
 
 
 class LoadCountyMosaicAlgorithm(QgsProcessingAlgorithm):
@@ -74,67 +89,47 @@ class LoadCountyMosaicAlgorithm(QgsProcessingAlgorithm):
         self.addOutput(QgsProcessingOutputString(self.RESULT_MSG, "Result"))
 
     def processAlgorithm(self, parameters, context, feedback):  # noqa: N802
-        try:
-            from abovepy.mosaics import county_mosaic_url
-        except ImportError:
-            feedback.reportError(
-                "abovepy is not installed. Run: pip install abovepy\n"
-                "in your QGIS Python environment."
-            )
-            return {}
+        require_abovepy()
+        from abovepy.mosaics import county_mosaic_url
 
         county_idx = self.parameterAsEnum(parameters, self.COUNTY, context)
         county = COUNTIES[county_idx + 1]  # +1 because we skipped index 0
-        fmt_idx = self.parameterAsEnum(parameters, self.FORMAT, context)
-        fmt = self.FORMAT_KEYS[fmt_idx]
-
-        feedback.pushInfo(f"Loading {county} County ortho mosaic ({fmt})...")
-
-        try:
-            url = county_mosaic_url(county, fmt=fmt)
-        except Exception as e:
-            feedback.reportError(f"Failed to build URL: {e}")
-            return {}
-
-        feedback.pushInfo(f"URL: {url}")
-        feedback.setProgress(20)
+        fmt = self.FORMAT_KEYS[self.parameterAsEnum(parameters, self.FORMAT, context)]
 
         if fmt == "tpkx":
+            url = county_mosaic_url(county, fmt=fmt)
             feedback.pushInfo(
                 f"TPKX URL generated. Download manually or open in ArcGIS Pro:\n{url}"
             )
             return {self.RESULT_MSG: url}
 
-        # Stream MrSID into QGIS via /vsicurl/
-        vsicurl_path = f"/vsicurl/{url}"
+        if gdal.GetDriverByName("MrSID") is None:
+            raise QgsProcessingException(
+                "This QGIS installation cannot read MrSID files because GDAL's MrSID "
+                "driver is not available. With OSGeo4W, install the 'gdal-mrsid' package. "
+                "Otherwise use the Download tool with an ortho product instead."
+            )
 
-        try:
-            from qgis.core import QgsProject, QgsRasterLayer
+        feedback.pushInfo(f"Loading {county} County ortho mosaic ({fmt})...")
 
-            layer_name = f"{county} County - Phase 3 Ortho"
-            layer = QgsRasterLayer(vsicurl_path, layer_name)
-
-            if not layer.isValid():
-                # Try alternate year (2024 instead of 2023)
-                feedback.pushInfo("Trying alternate year (2024)...")
-                url_alt = county_mosaic_url(county, fmt="mrsid", year="2024")
-                vsicurl_alt = f"/vsicurl/{url_alt}"
-                layer = QgsRasterLayer(vsicurl_alt, layer_name)
-
-            if not layer.isValid():
-                feedback.reportError(
-                    f"Could not load layer. The mosaic may not be available "
-                    f"for {county} County yet.\n\nTried:\n  {url}\n  {url_alt}"
-                )
+        # The acquisition year is part of the file name and differs by county
+        tried = []
+        for year in ("2024", "2023"):
+            if feedback.isCanceled():
                 return {}
+            url = _mrsid_url(county_mosaic_url(county, fmt=fmt, year=year), county)
+            tried.append(url)
+            feedback.pushInfo(f"Trying {url}")
+            source = f"/vsicurl/{url}"
+            if QgsRasterLayer(source, county).isValid():
+                break
+        else:
+            raise QgsProcessingException(
+                f"Could not open the {county} County mosaic. Tried:\n  " + "\n  ".join(tried)
+            )
 
-            QgsProject.instance().addMapLayer(layer)
-            feedback.setProgress(100)
-
-            msg = f"Loaded {county} County ortho mosaic (streaming from S3)"
-            feedback.pushInfo(msg)
-            return {self.RESULT_MSG: msg}
-
-        except Exception as e:
-            feedback.reportError(f"Failed to load layer: {e}")
-            return {}
+        load_raster_on_completion(context, source, f"{county} County - Phase 3 Ortho")
+        feedback.setProgress(100)
+        msg = f"{county} County ortho mosaic will be added to the project (streaming from S3)"
+        feedback.pushInfo(msg)
+        return {self.RESULT_MSG: msg}

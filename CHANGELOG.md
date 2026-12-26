@@ -4,6 +4,17 @@ All notable changes to abovepy will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- **County mosaic URLs** — `county_mosaic_url()` now matches the case-sensitive S3
+  keys. Every MrSID URL was wrong (`Franklin` instead of `FRANKLIN`), as were the
+  TPKX URLs for McCracken and McCreary.
+- **AboveQGIS 1.1.2** — missing or broken dependencies are reported by name and fail
+  the tool instead of ending as a success; layers are loaded on the main thread;
+  Load County Ortho Mosaic finds its files and reports a missing MrSID driver.
+
 ## [2.1.3] — 2026-04-01
 
 ### Added
