@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -223,21 +223,47 @@ class SearchResult:
         """
         return self._gdf.copy()
 
-    def to_geoparquet(self, output: str | Path) -> Path:
+    def to_geoparquet(
+        self,
+        output: str | Path,
+        schema_version: Literal["1.0.0", "1.1.0", "2.0.0"] = "1.1.0",
+    ) -> Path:
         """Export tiles to GeoParquet.
+
+        Requires ``pip install abovepy[parquet]``.
 
         Parameters
         ----------
         output : str or Path
             Output file path.
+        schema_version : str
+            GeoParquet specification version. The default, ``"1.1.0"``, is the
+            newest version that ArcGIS Pro documents support for. ``"2.0.0"``
+            uses Parquet's native geometry type and needs geopandas >= 1.2 and
+            pyarrow >= 21.
 
         Returns
         -------
         Path
+
+        Raises
+        ------
+        ImportError
+            If pyarrow is not installed, or too old for *schema_version*.
+        ValueError
+            If the installed geopandas does not support *schema_version*.
         """
+        try:
+            import pyarrow  # noqa: F401
+        except ImportError:
+            raise ImportError(
+                "pyarrow is required for GeoParquet export. "
+                "Install with: pip install abovepy[parquet]"
+            ) from None
+
         output = Path(output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        self._gdf.to_parquet(output)
+        self._gdf.to_parquet(output, schema_version=schema_version)
         return output
 
     def to_geojson(self) -> str:

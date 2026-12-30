@@ -4,6 +4,8 @@ Demonstrates how to take abovepy search results (a SearchResult) and
 export them to standard GIS interchange formats for use in QGIS,
 ArcGIS Pro, or other tools.
 
+Requires: pip install abovepy[parquet]
+
 Usage:
     python export_search_results.py
 """

@@ -27,6 +27,7 @@ Optional extras:
 ```bash
 pip install abovepy[lidar]    # COPC/LAZ point cloud support
 pip install abovepy[viz]      # leafmap + matplotlib visualization
+pip install abovepy[parquet]  # GeoParquet export
 pip install abovepy[all]      # Everything
 ```
 

@@ -36,6 +36,7 @@ Get up and running with abovepy in under 5 minutes. This guide walks you through
 ```bash
 pip install abovepy[lidar]    # COPC/LAZ point cloud support (laspy)
 pip install abovepy[viz]      # leafmap + matplotlib visualization
+pip install abovepy[parquet]  # GeoParquet export (pyarrow)
 pip install abovepy[s3]       # Direct S3 access (boto3)
 pip install abovepy[all]      # Everything
 ```
