@@ -2,24 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
 import geopandas as gpd
+import pyarrow.parquet as pq
 import pytest
 from shapely.geometry import box
 
 from abovepy.products import get_product
 from abovepy.result import SearchResult
 
-
-def _has_pyarrow() -> bool:
-    try:
-        import pyarrow  # noqa: F401
-
-        return True
-    except ImportError:
-        return False
+_GEOPANDAS = tuple(int(part) for part in gpd.__version__.split(".")[:2])
 
 
 @pytest.fixture
@@ -128,25 +124,57 @@ class TestExport:
         assert result.count == 3  # original unchanged
 
     def test_to_geojson(self, result):
-        import json
-
         geojson = result.to_geojson()
         data = json.loads(geojson)
         assert data["type"] == "FeatureCollection"
         assert len(data["features"]) == 3
 
-    @pytest.mark.skipif(not _has_pyarrow(), reason="pyarrow not installed")
     def test_to_geoparquet(self, result, tmp_path):
         output = tmp_path / "tiles.parquet"
         path = result.to_geoparquet(output)
         assert path.exists()
         assert path == output
 
-    @pytest.mark.skipif(not _has_pyarrow(), reason="pyarrow not installed")
     def test_to_geoparquet_creates_dirs(self, result, tmp_path):
         output = tmp_path / "sub" / "dir" / "tiles.parquet"
         path = result.to_geoparquet(output)
         assert path.exists()
+
+    @pytest.mark.parametrize(
+        ("kwargs", "version", "native_type"),
+        [
+            ({}, "1.1.0", False),
+            ({"schema_version": "1.0.0"}, "1.0.0", False),
+            pytest.param(
+                {"schema_version": "2.0.0"},
+                "2.0.0",
+                True,
+                marks=pytest.mark.skipif(
+                    _GEOPANDAS < (1, 2), reason="GeoParquet 2.0 needs geopandas >= 1.2"
+                ),
+            ),
+        ],
+    )
+    def test_to_geoparquet_schema_version(self, result, tmp_path, kwargs, version, native_type):
+        path = result.to_geoparquet(tmp_path / "tiles.parquet", **kwargs)
+
+        parquet = pq.ParquetFile(path)
+        assert json.loads(parquet.metadata.metadata[b"geo"])["version"] == version
+        geometry = parquet.schema.column(parquet.schema.names.index("geometry"))
+        assert (geometry.logical_type.type == "GEOMETRY") is native_type
+
+        restored = gpd.read_parquet(path)
+        assert restored.crs == result.tiles.crs
+        assert restored.geometry.geom_equals(result.tiles.geometry).all()
+
+    def test_to_geoparquet_unknown_version(self, result, tmp_path):
+        with pytest.raises(ValueError, match="schema_version"):
+            result.to_geoparquet(tmp_path / "tiles.parquet", schema_version="9.9.9")
+
+    def test_to_geoparquet_without_pyarrow(self, result, tmp_path, monkeypatch):
+        monkeypatch.setitem(sys.modules, "pyarrow", None)
+        with pytest.raises(ImportError, match=r"abovepy\[parquet\]"):
+            result.to_geoparquet(tmp_path / "tiles.parquet")
 
 
 # ---------------------------------------------------------------------------

@@ -43,7 +43,8 @@ lidar = ["laspy>=2.5", "requests>=2.28"]
 viz = ["leafmap>=0.30", "matplotlib>=3.8"]
 s3 = ["boto3>=1.28"]
 analysis = ["scipy>=1.11"]
-all = ["abovepy[lidar,viz,s3,analysis]"]
+parquet = ["pyarrow>=14", "geopandas>=1.0"]  # GeoParquet 1.1 needs geopandas 1.0
+all = ["abovepy[lidar,viz,s3,analysis,parquet]"]
 dev = [
     "pytest>=7.4",
     "pytest-asyncio>=0.23",
@@ -52,6 +53,7 @@ dev = [
     "respx>=0.20",
     "ruff>=0.3",
     "mypy>=1.8",
+    "abovepy[parquet]",
 ]
 docs = [
     "zensical>=0.0.20",
@@ -119,6 +121,7 @@ module = [
     "osgeo.*",
     "geopandas",
     "pandas",
+    "pyarrow",
     "shapely.*",
     "tqdm",
     "laspy",

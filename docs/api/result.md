@@ -22,7 +22,8 @@ vrt = result.mosaic(output="out.vrt")     # mosaic tiles
 
 # Export
 gdf = result.to_geodataframe()            # raw GeoDataFrame
-result.to_geoparquet("tiles.parquet")     # GeoParquet
+result.to_geoparquet("tiles.parquet")     # GeoParquet 1.1 (needs abovepy[parquet])
+result.to_geoparquet("tiles.parquet", schema_version="2.0.0")  # GeoParquet 2.0
 geojson = result.to_geojson()             # GeoJSON string
 
 # Compare

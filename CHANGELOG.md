@@ -4,6 +4,15 @@ All notable changes to abovepy will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- **GeoParquet version option** — `to_geoparquet(schema_version=...)` writes 1.0.0,
+  1.1.0 (default) or 2.0.0. Version 2.0.0 needs geopandas >= 1.2 and pyarrow >= 21.
+- **`parquet` extra** — `pip install abovepy[parquet]` installs pyarrow, which
+  `to_geoparquet()` always needed but which was never declared.
+
 ## [2.1.3] — 2026-04-01
 
 ### Added
